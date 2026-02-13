@@ -1,0 +1,1 @@
+{"customer_name": "Harshal", "customer_gst": "222", "bill_no": "2", "bill_date": "2026-01-23", "cart": [{"id": 1769185110987, "name": "Cycle Agarbatti", "hsn": "222", "qty": 1, "price": 100, "gstRate": 5, "total": "105.00"}], "grand_total": "105.00"}

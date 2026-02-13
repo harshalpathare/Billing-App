@@ -1,0 +1,1 @@
+{"customer_name": "harshal", "customer_gst": "222", "bill_no": "222", "bill_date": "2004-02-22", "transport_cost": "500", "other_cost": "400", "cart": [{"id": 1769185969255, "name": "Gemini", "hsn": "---", "qty": 1, "price": 2000, "gstRate": 12, "total": "2240.00"}], "grand_total": "3140.00"}
