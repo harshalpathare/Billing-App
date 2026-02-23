@@ -9,6 +9,10 @@ from reportlab.lib import colors
 from num2words import num2words
 from reportlab.pdfbase import pdfdoc
 
+# ✅ ADDED: for Marathi font
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+
 # --- 1. CRITICAL PDF FIX FOR WINDOWS ---
 def force_md5(data=b'', **kwargs):
     return hashlib.new('md5', data)
@@ -71,7 +75,6 @@ def delete_product(id):
     return jsonify({"message": "Deleted"})
 
 
-
 @app.route('/api/generate_pdf', methods=['POST'])
 def generate_pdf():
     try:
@@ -80,12 +83,14 @@ def generate_pdf():
         c = canvas.Canvas(buffer, pagesize=A4)
         width, height = A4
 
-        # Column X-Coordinates
+        # Marathi font
+        pdfmetrics.registerFont(TTFont('Marathi', 'NotoSansDevanagari-Regular.ttf'))
+
         cols = {"left": 30, "sr": 60, "desc": 250, "hsn": 310, "qty": 370, "rate": 440, "gst": 490, "right": 565}
 
-        # 1. Outer Border & Header
+        # Header
         c.setLineWidth(1)
-        c.rect(30, 30, width - 60, height - 60) # Main Border
+        c.rect(30, 30, width - 60, height - 60)
         c.setFont("Helvetica-Bold", 16)
         c.drawCentredString(width/2, height - 60, "TAX INVOICE")
         c.setFont("Helvetica-Bold", 14)
@@ -94,7 +99,7 @@ def generate_pdf():
         c.drawCentredString(width/2, height - 100, f"{SHOP_DETAILS['address']} | GSTIN: {SHOP_DETAILS['gstin']}")
         c.line(30, height - 110, width - 30, height - 110)
 
-        # 2. Customer Info
+        # Customer Info
         c.setFont("Helvetica-Bold", 10)
         c.drawString(40, height - 125, f"BILL TO: {data.get('customer_name', 'CASH').upper()}")
         c.setFont("Helvetica", 9)
@@ -103,7 +108,7 @@ def generate_pdf():
         c.drawRightString(width - 40, height - 140, f"Date: {data.get('bill_date', '---')}")
         c.line(30, height - 150, width - 30, height - 150)
 
-        # 3. Table Header
+        # Table Header
         y_header = height - 165
         c.setFont("Helvetica-Bold", 9)
         c.drawString(cols["left"] + 5, y_header, "Sr.")
@@ -115,97 +120,100 @@ def generate_pdf():
         c.drawRightString(cols["right"] - 5, y_header, "Amount")
         c.line(30, y_header - 8, width - 30, y_header - 8)
 
-        # 4. Items Logic
+        # Items
         item_y = y_header - 22
         total_gst_amt = 0
         subtotal_items = 0
-        
+
         for idx, item in enumerate(data.get('items', [])):
             line_total = float(item['total'])
             gst_rate = float(item['gstRate'])
-            
-            # Reverse calculate tax for the summary
+
             line_taxable = line_total / (1 + (gst_rate / 100))
             total_gst_amt += (line_total - line_taxable)
             subtotal_items += line_total
 
             c.setFont("Helvetica", 9)
             c.drawString(cols["left"] + 5, item_y, str(idx + 1))
-            c.drawString(cols["sr"] + 5, item_y, str(item['name']).upper()[:35])
+
+            # Marathi item name
+            c.setFont("Marathi", 9)
+            c.drawString(cols["sr"] + 5, item_y, str(item['name'])[:35])
+
+            c.setFont("Helvetica", 9)
             c.drawString(cols["desc"] + 5, item_y, str(item.get('hsn', '---')))
             c.drawString(cols["hsn"] + 5, item_y, str(item['qty']))
             c.drawString(cols["qty"] + 5, item_y, f"{float(item['price']):.2f}")
             c.drawString(cols["rate"] + 5, item_y, f"{gst_rate}%")
             c.drawRightString(cols["right"] - 5, item_y, f"{line_total:.2f}")
-            
+
             c.setStrokeColor(colors.lightgrey)
-            c.line(30, item_y - 8, width - 30, item_y - 8) # Horizontal Row Line
+            c.line(30, item_y - 8, width - 30, item_y - 8)
             c.setStrokeColor(colors.black)
             item_y -= 20
 
-        # Draw Vertical Grid Lines down to a fixed point (250)
-        grid_bottom = 250 
+        # ✅ VERTICAL LINES (AFTER LOOP)
+        grid_bottom = 250
         for x in cols.values():
             c.line(x, height - 150, x, grid_bottom)
         c.line(30, height - 150, 30, grid_bottom)
         c.line(30, grid_bottom, width - 30, grid_bottom)
 
-        # --- 5. FIXED FOOTER POSITION ---
-        footer_base_y = 230 # Shifted downwards
-        
-        # Tax Summary (Bottom Left)
+        # Footer
+        footer_base_y = 230
+
         c.setFont("Helvetica-Bold", 9)
         c.drawString(40, footer_base_y, "TAX SUMMARY:")
         c.setFont("Helvetica", 9)
         c.drawString(40, footer_base_y - 15, f"CGST: Rs. {(total_gst_amt/2):.2f}")
         c.drawString(40, footer_base_y - 30, f"SGST: Rs. {(total_gst_amt/2):.2f}")
 
-        # Totals (Bottom Right)
         trans = float(data.get('transport_cost', 0))
         other = float(data.get('other_cost', 0))
         grand_total = float(data.get('total', 0))
 
         c.drawRightString(width - 160, footer_base_y, "Items Total:")
         c.drawRightString(width - 40, footer_base_y, f"{subtotal_items:.2f}")
+
         c.drawRightString(width - 160, footer_base_y - 15, "Transport Charges (+):")
         c.drawRightString(width - 40, footer_base_y - 15, f"{trans:.2f}")
+
         c.drawRightString(width - 160, footer_base_y - 30, "Other Charges (+):")
         c.drawRightString(width - 40, footer_base_y - 30, f"{other:.2f}")
 
-        # Grand Total Box
         c.setFillColor(colors.whitesmoke)
         c.rect(width - 240, footer_base_y - 60, 210, 25, fill=1)
         c.setFillColor(colors.black)
+
         c.setFont("Helvetica-Bold", 12)
         c.drawString(width - 230, footer_base_y - 53, "GRAND TOTAL:")
         c.drawRightString(width - 40, footer_base_y - 53, f"Rs. {grand_total:.2f}")
 
-        # Amount in Words
         try:
             amt_words = num2words(int(grand_total), lang='en_IN').capitalize()
             c.setFont("Helvetica-Oblique", 9)
             c.drawString(40, footer_base_y - 85, f"Amount in Words: {amt_words} Rupees Only")
-        except: pass
+        except:
+            pass
 
-        # Signature Section (Bottom Right)
         sig_y = 80
         c.setFont("Helvetica-Bold", 10)
         c.drawRightString(width - 40, sig_y + 20, f"For {SHOP_DETAILS['name']}")
         c.setDash(1, 2)
-        c.line(width - 180, sig_y, width - 40, sig_y) # Signature Line
+        c.line(width - 180, sig_y, width - 40, sig_y)
         c.setDash()
         c.setFont("Helvetica", 9)
         c.drawRightString(width - 65, sig_y - 15, "Authorized Signatory")
 
         c.save()
         buffer.seek(0)
-        return send_file(buffer, as_attachment=True, download_name=f"Invoice_{data.get('bill_no')}.pdf", mimetype='application/pdf')
+
+        return send_file(buffer, as_attachment=True,
+                         download_name=f"Invoice_{data.get('bill_no')}.pdf",
+                         mimetype='application/pdf')
 
     except Exception as e:
         return jsonify({"error": str(e)}), 500
-
-
-
 
 
 if __name__ == '__main__':
